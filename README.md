@@ -1,102 +1,58 @@
-# Spotify Ad Mute (Windows)
+# Spotify Ad Mute for Windows
 
-Questo script controlla Spotify in background e mette in muto solo la sessione audio di Spotify quando rileva una pubblicità.
+A small background tool for Windows 10/11 that **mutes only Spotify while an ad is playing** and restores the
+sound when the music comes back. The rest of the system audio is never touched.
 
-## Come funziona
+Personal side project.
 
-- legge lo stato di riproduzione di Spotify tramite SMTC (System Media Transport Controls)
-- riconosce una pubblicità quando artista o album non vengono valorizzati da Spotify
-- mette in muto solo il processo `spotify.exe` tramite Core Audio / WASAPI
-- riporta il volume normale quando la riproduzione torna a un brano normale
+## How it works
 
-In pratica, il programma non silenzia tutto il sistema, ma solo la sessione audio di Spotify.
+1. Every second it reads Spotify's playback state through **SMTC** (System Media Transport Controls,
+   `Windows.Media.Control` via WinRT).
+2. It treats the current item as an ad when Spotify reports it without an artist or album.
+3. It mutes only the `spotify.exe` audio session through **Core Audio / WASAPI** (`pycaw`).
+4. When a normal track starts again, it unmutes the session.
 
-## Requisiti
+The core logic is a ~120-line `asyncio` script: `spotify_ad_mute.py`.
 
-- Windows 10/11
-- Spotify installato e in esecuzione
-- Python 3.11 o superiore
-- dipendenze installate nella virtual environment del progetto
+## Requirements
+
+- Windows 10 or 11
+- Spotify desktop app, running
+- Python 3.11 or newer
+
+## Usage
+
+The PowerShell launcher creates a `venv` in the project folder on first run, installs the dependencies if they
+are missing and starts the script:
 
 ```powershell
-cd "C:\Users\franc\Desktop\automute\automute_W11"
-.\venv\Scripts\python.exe -m pip install -r .\requirements.txt
-```
-
-## Avvio via PowerShell
-
-Da dentro la cartella del progetto:
-
-```powershell
-cd "C:\Users\franc\Desktop\automute\automute_W11"
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+git clone https://github.com/f1anatriello/automute_W11.git
+cd automute_W11
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # only for this PowerShell session
 .\start_automute.ps1
 ```
 
-Il launcher usa solo la cartella `venv` del progetto e la crea se non esiste. Per un avvio diretto:
+Manual setup, if you prefer:
 
 ```powershell
-cd "C:\Users\franc\Desktop\automute\automute_W11"
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\venv\Scripts\python.exe .\spotify_ad_mute.py
 ```
 
-## File principali
+Stop it with `Ctrl + C`.
 
-- `spotify_ad_mute.py` — logica principale dell’applicazione
-- `start_automute.ps1` — script che avvia Python usando la venv del progetto
-- `requirements.txt` — eventuali dipendenze del progetto
+## Troubleshooting
 
-## Problemi comuni
+| Problem | What to check |
+|---|---|
+| `ModuleNotFoundError` for `winrt` or `pycaw` | Dependencies are missing from the venv: run `.\venv\Scripts\python.exe -m pip install -r requirements.txt` |
+| Spotify is not detected | Spotify must be open with an active media session (not updating or closing) |
+| Nothing gets muted | `spotify.exe` must be running; if Spotify was restarted, restart the script too |
+| PowerShell refuses to run the launcher | Run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned` and try again |
 
-### 1. Errore di importazione di `winrt` o `pycaw`
+## Limitations
 
-Se appare un messaggio tipo `ModuleNotFoundError` o `No module named ...`, significa che la venv non contiene le dipendenze.
-
-Esegui:
-
-```powershell
-cd "C:\Users\franc\Desktop\automute\automute_W11"
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-### 2. Il programma non rileva Spotify
-
-Controlla che:
-
-- Spotify sia davvero aperto
-- la sessione multimediale di Spotify sia attiva
-- non sia in fase di aggiornamento o chiusura
-
-Il programma usa le API di Windows per leggere lo stato di riproduzione, quindi dipende dal supporto SMTC di Spotify.
-
-### 3. Nessun audio viene messo in muto
-
-Verifica che il processo `spotify.exe` sia effettivamente in esecuzione e che l’audio della sessione sia gestito da Windows Audio Session API.
-
-Se Spotify è stato chiuso o riavviato, può servire riavviare lo script.
-
-### 4. L’esecuzione viene bloccata da Policy PowerShell
-
-Se PowerShell blocca l’esecuzione dello script, prova:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-```
-
-Poi riavvia:
-
-```powershell
-.\start_automute.ps1
-```
-
-## Nota importante
-
-Questo tool si basa su segnali di Windows e su come Spotify espone lo stato multimediale. In alcuni casi, soprattutto con versioni del client o comportamenti del sistema diversi, la rilevazione può essere meno stabile.
-
-## Uscita
-
-Per terminare il programma, premi:
-
-```powershell
-Ctrl + C
-```
+Ad detection relies on how the Spotify client exposes its media metadata to Windows, so a client update can
+change its behaviour and make detection less reliable.
